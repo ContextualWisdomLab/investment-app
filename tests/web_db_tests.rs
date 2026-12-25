@@ -87,9 +87,15 @@ async fn member(pool: &PgPool, email: &str) -> (i64, String) {
     let invite = store::issue_invitation(pool, "admin@example.test".into(), PASSWORD.into(), email)
         .await
         .unwrap();
-    let session = store::accept_invitation(pool, &invite, "member", PASSWORD.into())
-        .await
-        .unwrap();
+    let session = store::accept_invitation(
+        pool,
+        &store::PasswordWork::default(),
+        &invite,
+        "member",
+        PASSWORD.into(),
+    )
+    .await
+    .unwrap();
     let id = sqlx::query_scalar("select id from users where email = $1")
         .bind(email)
         .fetch_one(pool)
@@ -145,9 +151,10 @@ async fn actual_migrations_invitation_atomicity_and_hash_only_sessions(pool: PgP
     assert_eq!(stored_invite, hash_token(&invite));
     assert_ne!(stored_invite, invite);
 
+    let work = store::PasswordWork::default();
     let (left, right) = tokio::join!(
-        store::accept_invitation(&pool, &invite, "member", PASSWORD.into()),
-        store::accept_invitation(&pool, &invite, "member", PASSWORD.into())
+        store::accept_invitation(&pool, &work, &invite, "member", PASSWORD.into()),
+        store::accept_invitation(&pool, &work, &invite, "member", PASSWORD.into())
     );
     let token = match (left, right) {
         (Ok(a), Err(store::StoreError::InvalidCredentials))
@@ -187,7 +194,7 @@ async fn actual_migrations_invitation_atomicity_and_hash_only_sessions(pool: PgP
     .await
     .unwrap();
     assert!(
-        store::accept_invitation(&pool, &duplicate, "other", PASSWORD.into())
+        store::accept_invitation(&pool, &work, &duplicate, "other", PASSWORD.into())
             .await
             .is_err()
     );
@@ -203,7 +210,7 @@ async fn actual_migrations_invitation_atomicity_and_hash_only_sessions(pool: PgP
     sqlx::query("insert into invitations (email, token_hash, invited_by, expires_at) values ('expired@example.test', $1, $2, now() - interval '1 second')")
         .bind(hash_token(&expired)).bind(first_admin).execute(&pool).await.unwrap();
     assert!(
-        store::accept_invitation(&pool, &expired, "expired", PASSWORD.into())
+        store::accept_invitation(&pool, &work, &expired, "expired", PASSWORD.into())
             .await
             .is_err()
     );
@@ -414,9 +421,14 @@ async fn account(pool: &PgPool, owner: Option<i64>, label: &str, symbol: &str, t
 async fn own_latest_financial_data_only_even_admin_and_legacy_unowned(pool: PgPool) {
     let admin_id = admin(&pool).await;
     let (member_id, member_cookie) = member(&pool, "member@example.test").await;
-    let admin_token = store::login(&pool, "admin@example.test".into(), PASSWORD.into())
-        .await
-        .unwrap();
+    let admin_token = store::login(
+        &pool,
+        &store::PasswordWork::default(),
+        "admin@example.test".into(),
+        PASSWORD.into(),
+    )
+    .await
+    .unwrap();
     let admin_cookie = format!("__Host-invest_session={admin_token}");
     account(
         &pool,
@@ -557,4 +569,61 @@ async fn web_binary_migrates_fresh_database_before_serving_http(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(versions, [1, 2]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn auth_post_budget_shared_across_login_invite_and_router_clones(pool: PgPool) {
+    let app = web::router(pool);
+    // Invalid forms are cheap but still count against the same auth admission
+    // budget: a malformed request must not bypass the limit.
+    for i in 0..120 {
+        let path = if i % 2 == 0 { "/login" } else { "/invite" };
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(path)
+                    .header(header::HOST, "invest.test")
+                    .header(header::ORIGIN, "https://invest.test")
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    for path in ["/login", "/invite"] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(path)
+                    .header(header::HOST, "invest.test")
+                    .header(header::ORIGIN, "https://invest.test")
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert!((1..=60).contains(
+            &response.headers()[header::RETRY_AFTER]
+                .to_str()
+                .unwrap()
+                .parse::<u64>()
+                .unwrap()
+        ));
+    }
+    for path in ["/login", "/invite", "/healthz"] {
+        let response = app
+            .clone()
+            .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
 }

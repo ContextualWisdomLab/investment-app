@@ -11,7 +11,11 @@ use axum::{
 };
 use serde::Deserialize;
 use sqlx::PgPool;
-use std::fmt::Write;
+use std::{
+    fmt::Write,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 const COOKIE: &str = "__Host-invest_session";
 const SESSION_MAX_AGE: i64 = 30 * 24 * 60 * 60;
@@ -50,14 +54,90 @@ pub fn router(pool: PgPool) -> Router {
         .route("/holdings", get(holdings))
         .route("/logout", post(logout))
         .route_layer(middleware::from_fn_with_state(pool.clone(), authenticate));
-    Router::new()
-        .merge(private)
+    let auth_routes = Router::new()
         .route("/login", get(login_page).post(login))
         .route("/invite", get(invite_page).post(accept_invite))
-        .with_state(pool.clone())
+        .route_layer(middleware::from_fn_with_state(
+            Arc::new(Mutex::new(AuthWindow::new(Instant::now()))),
+            auth_request_boundary,
+        ))
+        .with_state(AuthState {
+            pool: pool.clone(),
+            work: store::PasswordWork::default(),
+        });
+    Router::new()
+        .merge(private.with_state(pool.clone()))
+        .merge(auth_routes)
         .merge(health_router(Some(pool)))
         .layer(DefaultBodyLimit::max(8192))
         .layer(middleware::from_fn(browser_boundary))
+}
+
+#[derive(Clone)]
+struct AuthState {
+    pool: PgPool,
+    work: store::PasswordWork,
+}
+
+// An instance-wide resource budget, not a per-client rate limit. The web
+// server may sit behind a shared reverse proxy; no forwarded IP is trusted.
+// The 120/minute budget is independent of the two running Argon2 work slots.
+const AUTH_POST_BUDGET: usize = 120;
+const AUTH_WINDOW: Duration = Duration::from_secs(60);
+
+struct AuthWindow {
+    start: Instant,
+    count: usize,
+}
+
+impl AuthWindow {
+    fn new(now: Instant) -> Self {
+        Self {
+            start: now,
+            count: 0,
+        }
+    }
+
+    fn admit(&mut self, now: Instant) -> Result<(), u64> {
+        let elapsed = now.saturating_duration_since(self.start);
+        if elapsed >= AUTH_WINDOW {
+            *self = Self::new(now);
+        }
+        if self.count >= AUTH_POST_BUDGET {
+            // Round up and do not extend the window on rejected requests.
+            let remaining = AUTH_WINDOW.saturating_sub(now.saturating_duration_since(self.start));
+            return Err(remaining.as_secs() + u64::from(remaining.subsec_nanos() != 0));
+        }
+        self.count += 1;
+        Ok(())
+    }
+}
+
+fn too_many_requests(retry_after: u64) -> Response {
+    let mut response = StatusCode::TOO_MANY_REQUESTS.into_response();
+    response.headers_mut().insert(
+        header::RETRY_AFTER,
+        HeaderValue::from_str(&retry_after.max(1).to_string()).expect("numeric header"),
+    );
+    response
+}
+
+async fn auth_request_boundary(
+    State(window): State<Arc<Mutex<AuthWindow>>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if request.method() == axum::http::Method::POST {
+        // Release the mutex before any downstream async operation.
+        let admission = match window.lock() {
+            Ok(mut window) => window.admit(Instant::now()),
+            Err(_) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        };
+        if let Err(retry_after) = admission {
+            return too_many_requests(retry_after);
+        }
+    }
+    next.run(request).await
 }
 
 /// Browser forms require a same-origin POST. The reverse proxy must preserve
@@ -160,6 +240,7 @@ fn failure(error: store::StoreError) -> Response {
             )),
         )
             .into_response(),
+        store::StoreError::AuthBusy => too_many_requests(1),
         _ => StatusCode::SERVICE_UNAVAILABLE.into_response(),
     }
 }
@@ -193,8 +274,8 @@ struct Login {
     password: String,
 }
 
-async fn login(State(pool): State<PgPool>, Form(input): Form<Login>) -> Response {
-    match store::login(&pool, input.email, input.password).await {
+async fn login(State(state): State<AuthState>, Form(input): Form<Login>) -> Response {
+    match store::login(&state.pool, &state.work, input.email, input.password).await {
         Ok(token) => session_redirect(&token),
         Err(error) => failure(error),
     }
@@ -207,9 +288,10 @@ struct Invite {
     password: String,
 }
 
-async fn accept_invite(State(pool): State<PgPool>, Form(input): Form<Invite>) -> Response {
+async fn accept_invite(State(state): State<AuthState>, Form(input): Form<Invite>) -> Response {
     match store::accept_invitation(
-        &pool,
+        &state.pool,
+        &state.work,
         &input.invitation_token,
         &input.display_name,
         input.password,
@@ -348,4 +430,22 @@ async fn holdings(State(pool): State<PgPool>, Extension(user): Extension<auth::U
         content.push_str("</tbody></table>");
     }
     Html(page("보유 종목", &content)).into_response()
+}
+
+#[cfg(test)]
+mod auth_budget_tests {
+    use super::*;
+
+    #[test]
+    fn auth_window_enforces_exact_boundary_and_resets_without_extending() {
+        let start = Instant::now();
+        let mut window = AuthWindow::new(start);
+        for _ in 0..120 {
+            assert_eq!(window.admit(start), Ok(()));
+        }
+        assert_eq!(window.admit(start), Err(60));
+        assert_eq!(window.admit(start + Duration::from_millis(59_999)), Err(1));
+        assert_eq!(window.admit(start + Duration::from_secs(60)), Ok(()));
+        assert_eq!(window.count, 1);
+    }
 }

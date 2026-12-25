@@ -17,7 +17,7 @@ sha2 = "0.10"
 rpassword = "7"
 axum = "0.8"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres", "macros", "migrate", "chrono", "rust_decimal"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
