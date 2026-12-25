@@ -85,7 +85,7 @@ fn same_origin(headers: &HeaderMap) -> bool {
         uri.scheme_str() == Some("https") || (loopback && uri.scheme_str() == Some("http"));
     secure
         && authority.as_str().eq_ignore_ascii_case(host)
-        && uri.path_and_query().map_or(true, |p| p.as_str() == "/")
+        && uri.path_and_query().is_none_or(|p| p.as_str() == "/")
 }
 
 async fn browser_boundary(request: Request, next: Next) -> Response {
