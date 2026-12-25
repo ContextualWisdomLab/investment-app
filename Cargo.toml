@@ -14,6 +14,10 @@ async-trait = "0.1"
 argon2 = "0.5"
 rand = "0.8"
 sha2 = "0.10"
+rpassword = "7"
+axum = "0.8"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres", "macros", "migrate", "chrono", "rust_decimal"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt"] }
+tower = { version = "0.5", features = ["util"] }

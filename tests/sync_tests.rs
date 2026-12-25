@@ -40,7 +40,7 @@ async fn order_path_disabled_by_default() {
     let order = OrderRequest {
         idempotency_key: Uuid::new_v4(),
         account_ref: "mock-1".to_string(),
-        side: investment_app::domain::Side::Buy,
+        side: investment_app::domain::Side::buy,
         symbol: "VOO".to_string(),
         quantity: d("1"),
         limit_price: d("540"),
@@ -52,7 +52,7 @@ async fn order_path_disabled_by_default() {
 fn dedupe_by_external_id() {
     let adapter_tx = |id: &str| investment_app::domain::Transaction {
         external_id: Some(id.to_string()),
-        kind: investment_app::domain::TransactionKind::Buy,
+        kind: investment_app::domain::TransactionKind::buy,
         symbol: Some("VOO".to_string()),
         quantity: Some(d("1")),
         price: Some(d("540")),

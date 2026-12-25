@@ -55,7 +55,7 @@ pub fn external_flow_transaction(
 ) -> Transaction {
     Transaction {
         external_id: None,
-        kind: TransactionKind::ExternalFlow,
+        kind: TransactionKind::external_flow,
         symbol: None,
         quantity: None,
         price: None,

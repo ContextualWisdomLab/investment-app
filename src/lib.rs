@@ -7,3 +7,5 @@ pub mod mock_adapter;
 pub mod proposal;
 pub mod rebalance;
 pub mod sync;
+pub mod store;
+pub mod web;

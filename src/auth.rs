@@ -1,17 +1,19 @@
 //! 회원 인증. 초대 전용 가입, 비밀번호는 argon2 해시,
 //! 세션 토큰은 해시만 저장한다 (원문 토큰은 쿠키로만 전달).
 
-use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::{
+    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
+};
 use argon2::Argon2;
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[allow(non_camel_case_types)]
 pub enum Role {
-    Admin,
-    Member,
+    admin,
+    member,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

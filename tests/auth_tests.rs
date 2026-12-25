@@ -38,7 +38,7 @@ fn admin_cannot_access_other_users_data() {
         id: 1,
         email: "a@example.com".to_string(),
         display_name: "admin".to_string(),
-        role: Role::Admin,
+        role: Role::admin,
     };
     assert!(can_access(1, &admin));
     assert!(!can_access(2, &admin));
