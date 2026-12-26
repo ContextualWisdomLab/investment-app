@@ -6,4 +6,5 @@ pub mod domain;
 pub mod mock_adapter;
 pub mod proposal;
 pub mod rebalance;
+pub mod scoring;
 pub mod sync;
