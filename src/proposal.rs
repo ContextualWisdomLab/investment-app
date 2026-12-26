@@ -34,7 +34,7 @@ pub fn run_checks(ctx: &ProposalContext) -> Vec<CheckResult> {
     } else {
         Decimal::new(20, 0)
     };
-    let crisis_limit = if ctx.regime == Regime::Crisis {
+    let crisis_limit = if ctx.regime == Regime::crisis {
         ctx.daily_order_limit_krw / Decimal::new(2, 0)
     } else {
         ctx.daily_order_limit_krw
@@ -70,9 +70,9 @@ pub fn run_checks(ctx: &ProposalContext) -> Vec<CheckResult> {
         },
         CheckResult {
             check_name: "crisis_no_new_buy".to_string(),
-            passed: !(ctx.regime == Regime::Crisis && ctx.is_buy),
+            passed: !(ctx.regime == Regime::crisis && ctx.is_buy),
             limit_value: Decimal::ZERO,
-            actual_value: if ctx.regime == Regime::Crisis && ctx.is_buy {
+            actual_value: if ctx.regime == Regime::crisis && ctx.is_buy {
                 Decimal::ONE
             } else {
                 Decimal::ZERO

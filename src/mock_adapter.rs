@@ -14,12 +14,12 @@ pub struct MockAdapter;
 #[async_trait]
 impl BrokerAdapter for MockAdapter {
     fn broker(&self) -> Broker {
-        Broker::Toss
+        Broker::toss
     }
 
     async fn list_accounts(&self) -> Result<Vec<BrokerAccount>, AdapterError> {
         Ok(vec![BrokerAccount {
-            broker: Broker::Toss,
+            broker: Broker::toss,
             account_ref: "mock-1".to_string(),
             account_mask: "****1234".to_string(),
             currency: "KRW".to_string(),
@@ -61,7 +61,7 @@ impl BrokerAdapter for MockAdapter {
     ) -> Result<Vec<Transaction>, AdapterError> {
         Ok(vec![Transaction {
             external_id: Some("mock-tx-1".to_string()),
-            kind: TransactionKind::Deposit,
+            kind: TransactionKind::deposit,
             symbol: None,
             quantity: None,
             price: None,
@@ -77,6 +77,6 @@ impl BrokerAdapter for MockAdapter {
         &self,
         _broker_order_id: &str,
     ) -> Result<OrderStatus, AdapterError> {
-        Ok(OrderStatus::Filled)
+        Ok(OrderStatus::filled)
     }
 }

@@ -31,7 +31,7 @@ fn fx_decomposition_sums_to_total() {
 
 fn base_context() -> ProposalContext {
     ProposalContext {
-        regime: Regime::Calm,
+        regime: Regime::calm,
         is_buy: true,
         is_etf: false,
         proposed_weight_pct: d("7.4"),
@@ -53,7 +53,7 @@ fn proposal_checks_pass_and_fail_closed() {
     assert!(!all_passed(&run_checks(&ctx)));
 
     let mut ctx = base_context();
-    ctx.regime = Regime::Crisis;
+    ctx.regime = Regime::crisis;
     assert!(!all_passed(&run_checks(&ctx))); // 위기 신규 매수 차단
 
     let mut ctx = base_context();

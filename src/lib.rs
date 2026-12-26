@@ -8,3 +8,5 @@ pub mod proposal;
 pub mod rebalance;
 pub mod scoring;
 pub mod sync;
+pub mod store;
+pub mod web;

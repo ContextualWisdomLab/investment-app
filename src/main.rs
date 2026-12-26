@@ -1,41 +1,72 @@
+use investment_app::{config::Config, store, web};
 use std::env;
-use std::io::{Read, Write};
-use std::net::TcpListener;
 
-use investment_app::config::{health_body, Config};
-
-fn main() {
-    let command = env::args().nth(1).unwrap_or_else(|| "web".to_string());
-    match command.as_str() {
-        "web" => run_web(),
-        "worker" => println!("worker: 아직 구현 전 (골격)"),
-        other => {
-            eprintln!("알 수 없는 서브커맨드: {other} (web|worker)");
-            std::process::exit(2);
-        }
+#[tokio::main]
+async fn main() {
+    if let Err(error) = run().await {
+        eprintln!("{error}");
+        std::process::exit(1);
     }
 }
 
-/// 최소 헬스체크 서버. 실제 화면은 axum 도입 단위에서 교체한다.
-fn run_web() {
-    let config = Config::from_env();
-    let listener = TcpListener::bind(&config.bind_addr)
-        .unwrap_or_else(|e| panic!("bind {} 실패: {e}", config.bind_addr));
-    println!("listening on {}", config.bind_addr);
-    for stream in listener.incoming() {
-        let Ok(mut stream) = stream else { continue };
-        let mut buf = [0u8; 1024];
-        let _ = stream.read(&mut buf);
-        let request = String::from_utf8_lossy(&buf);
-        let (status, body) = if request.starts_with("GET /healthz") {
-            ("200 OK", health_body(config.database_url.is_some()))
-        } else {
-            ("404 Not Found", "{\"status\":\"not_found\"}".to_string())
-        };
-        let response = format!(
-            "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-            body.len()
-        );
-        let _ = stream.write_all(response.as_bytes());
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = env::args().skip(1);
+    let command = args.next().unwrap_or_else(|| "web".to_string());
+    match command.as_str() {
+        "worker" => println!("worker: 아직 구현 전 (골격)"),
+        "web" => {
+            let config = Config::from_env();
+            let url = config
+                .database_url
+                .as_deref()
+                .ok_or("INVEST_DATABASE_URL is required")?;
+            let pool = store::connect(url).await?;
+            let listener = tokio::net::TcpListener::bind(&config.bind_addr).await?;
+            println!("listening on {}", config.bind_addr);
+            axum::serve(listener, web::router(pool)).await?;
+        }
+        "bootstrap-admin" => {
+            let email = args
+                .next()
+                .ok_or("usage: bootstrap-admin <email> <display_name>")?;
+            let display_name = args
+                .next()
+                .ok_or("usage: bootstrap-admin <email> <display_name>")?;
+            if args.next().is_some() {
+                return Err("unexpected argument".into());
+            }
+            let config = Config::from_env();
+            let url = config
+                .database_url
+                .as_deref()
+                .ok_or("INVEST_DATABASE_URL is required")?;
+            let pool = store::connect(url).await?;
+            let password = rpassword::prompt_password("Initial admin password: ")?;
+            store::bootstrap_admin(&pool, &email, &display_name, password).await?;
+            println!("administrator created");
+        }
+        "invite" => {
+            let admin_email = args
+                .next()
+                .ok_or("usage: invite <admin_email> <invitee_email>")?;
+            let email = args
+                .next()
+                .ok_or("usage: invite <admin_email> <invitee_email>")?;
+            if args.next().is_some() {
+                return Err("unexpected argument".into());
+            }
+            let config = Config::from_env();
+            let url = config
+                .database_url
+                .as_deref()
+                .ok_or("INVEST_DATABASE_URL is required")?;
+            let pool = store::connect(url).await?;
+            let password = rpassword::prompt_password("Admin password: ")?;
+            let token = store::issue_invitation(&pool, admin_email, password, &email).await?;
+            // Deliberately delivered once to the local operator, never persisted.
+            println!("{token}");
+        }
+        _ => return Err("unknown command (web|worker|bootstrap-admin|invite)".into()),
     }
+    Ok(())
 }
