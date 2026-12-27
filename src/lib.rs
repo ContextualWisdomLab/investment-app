@@ -8,4 +8,5 @@ pub mod mock_adapter;
 pub mod proposal;
 pub mod rebalance;
 pub mod scoring;
+pub mod shareholder_return;
 pub mod sync;
