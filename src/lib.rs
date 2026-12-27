@@ -1,11 +1,15 @@
 pub mod adapter;
 pub mod analytics;
 pub mod auth;
+pub mod calendar;
 pub mod config;
 pub mod domain;
 pub mod mock_adapter;
 pub mod proposal;
 pub mod rebalance;
-pub mod sync;
+pub mod scoring;
+pub mod shareholder_return;
 pub mod store;
+pub mod sync;
+pub mod tax;
 pub mod web;
