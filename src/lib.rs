@@ -9,5 +9,7 @@ pub mod proposal;
 pub mod rebalance;
 pub mod scoring;
 pub mod shareholder_return;
+pub mod store;
 pub mod sync;
 pub mod tax;
+pub mod web;

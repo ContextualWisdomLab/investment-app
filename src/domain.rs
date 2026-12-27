@@ -7,11 +7,11 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[allow(non_camel_case_types)]
 pub enum Broker {
-    Kis,
-    Toss,
-    Kakaopay,
+    kis,
+    toss,
+    kakaopay,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,18 +42,18 @@ pub struct Holding {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[allow(non_camel_case_types)]
 pub enum TransactionKind {
-    Buy,
-    Sell,
-    Dividend,
-    Interest,
-    Deposit,
-    Withdraw,
-    Fx,
-    Fee,
-    Tax,
-    ExternalFlow,
+    buy,
+    sell,
+    dividend,
+    interest,
+    deposit,
+    withdraw,
+    fx,
+    fee,
+    tax,
+    external_flow,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -71,10 +71,10 @@ pub struct Transaction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[allow(non_camel_case_types)]
 pub enum Side {
-    Buy,
-    Sell,
+    buy,
+    sell,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -94,22 +94,22 @@ pub struct OrderAck {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[allow(non_camel_case_types)]
 pub enum OrderStatus {
-    Submitted,
-    Filled,
-    Partial,
-    Cancelled,
-    Rejected,
-    Held,
+    submitted,
+    filled,
+    partial,
+    cancelled,
+    rejected,
+    held,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[allow(non_camel_case_types)]
 pub enum Regime {
-    Calm,
-    Warn,
-    Crisis,
+    calm,
+    warn,
+    crisis,
 }
 
 /// 국면 판정: theta 임계 + 히스테리시스.
@@ -120,31 +120,31 @@ pub fn classify_regime(theta: Decimal, previous: Regime) -> Regime {
     let warn_exit = Decimal::new(5, 1); // 0.5
     let crisis_exit = Decimal::new(12, 1); // 1.2
     match previous {
-        Regime::Calm => {
+        Regime::calm => {
             if theta >= crisis_enter {
-                Regime::Crisis
+                Regime::crisis
             } else if theta >= warn_enter {
-                Regime::Warn
+                Regime::warn
             } else {
-                Regime::Calm
+                Regime::calm
             }
         }
-        Regime::Warn => {
+        Regime::warn => {
             if theta >= crisis_enter {
-                Regime::Crisis
+                Regime::crisis
             } else if theta < warn_exit {
-                Regime::Calm
+                Regime::calm
             } else {
-                Regime::Warn
+                Regime::warn
             }
         }
-        Regime::Crisis => {
+        Regime::crisis => {
             if theta < warn_exit {
-                Regime::Calm
+                Regime::calm
             } else if theta < crisis_exit {
-                Regime::Warn
+                Regime::warn
             } else {
-                Regime::Crisis
+                Regime::crisis
             }
         }
     }
