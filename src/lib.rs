@@ -1,6 +1,7 @@
 pub mod adapter;
 pub mod analytics;
 pub mod auth;
+pub mod calendar;
 pub mod config;
 pub mod domain;
 pub mod mock_adapter;
