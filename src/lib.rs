@@ -10,3 +10,4 @@ pub mod rebalance;
 pub mod scoring;
 pub mod shareholder_return;
 pub mod sync;
+pub mod tax;
